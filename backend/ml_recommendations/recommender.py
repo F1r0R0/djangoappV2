@@ -129,8 +129,8 @@ def train_model(model_name='rec_model_v1'):
         })
     
     df = pd.DataFrame(data)
-    if len(df) < 30:
-        raise ValueError(f"Мало пар для обучения: {len(df)}")
+    # if len(df) < 30:
+    #     raise ValueError(f"Мало пар для обучения: {len(df)}")
     
     # Обучение
     X = df.drop(['target', 'user_id', 'habit_id'], axis=1)

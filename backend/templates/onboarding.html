@@ -106,9 +106,9 @@
           <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {% for option in question.options %}
               <label class="onboarding-choice block cursor-pointer">
-                <input type="checkbox" name="{{ question.name }}" value="{{ option.0 }}" class="sr-only peer">
+                <input type="{% if question.is_multi_select %}checkbox{% else %}radio{% endif %}" name="{{ question.name }}" value="{{ option.0 }}" class="sr-only peer">
                 <span class="onboarding-card rounded-2xl border border-gray-200 bg-white px-4 py-3 transition flex items-center gap-3 hover:border-green-300 hover:bg-green-50 peer-checked:border-green-300 peer-checked:bg-green-50/80 peer-checked:shadow-sm">
-                  <span class="onboarding-check w-5 h-5 rounded-md border border-gray-300 bg-white text-white flex items-center justify-center flex-shrink-0 transition">
+                  <span class="onboarding-check w-5 h-5 {% if question.is_multi_select %}rounded-md{% else %}rounded-full{% endif %} border border-gray-300 bg-white text-white flex items-center justify-center flex-shrink-0 transition">
                     <i class="fas fa-check text-[11px] leading-none"></i>
                   </span>
                   <span class="text-sm font-semibold text-gray-700">{{ option.1 }}</span>
