@@ -396,16 +396,16 @@ def _onboarding_recommendations(answers: dict) -> list[dict]:
         score = len(habit['signals'] & selected_signals)
         if score:
             scored.append((score, habit))
-    if len(scored) < 5:
+    if len(scored) < 3:
         seen = {habit['key'] for _score, habit in scored}
         for habit in ONBOARDING_HABITS:
             if habit['key'] not in seen:
                 scored.append((0, habit))
                 seen.add(habit['key'])
-            if len(scored) >= 5:
+            if len(scored) >= 3:
                 break
     scored.sort(key=lambda item: (-item[0], item[1]['title']))
-    return [_with_display_unit(habit) for _score, habit in scored[:5]]
+    return [_with_display_unit(habit) for _score, habit in scored[:3]]
 
 
 def _with_display_unit(habit: dict) -> dict:
@@ -1345,6 +1345,7 @@ def notifications_list(request):
             'icon': n.icon,
             'is_read': n.is_read,
             'achievement_id': n.achievement_id,
+            'extra_data': n.extra_data or {},
             'created_at': n.created_at.isoformat(),
         })
     return JsonResponse({'notifications': items, 'unread_count': unread_count})
@@ -1368,6 +1369,71 @@ def notifications_mark_read(request):
         updated = 0
     unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
     return JsonResponse({'updated': updated, 'unread_count': unread_count})
+
+
+@login_required
+@require_POST
+def add_recommended_habits(request):
+    """Create habits from recommendation data (JSON).
+
+    Used by both the onboarding recommendation modal and the notification
+    bell 'Add' button.  Expects::
+
+        { "habits": [
+            { "title": "...", "icon": "spa", "color": "green",
+              "target_type": "check", "target_value": 1,
+              "target_unit": "times", "tags": ["..."],
+              "description": "..." },
+            ...
+        ] }
+    """
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({'detail': 'Некорректный JSON.'}, status=400)
+
+    habits_data = body.get('habits')
+    if not habits_data or not isinstance(habits_data, list):
+        return JsonResponse({'detail': 'Ожидается массив habits.'}, status=400)
+
+    created_ids = []
+    for item in habits_data[:10]:  # hard cap
+        title = (item.get('title') or '').strip()
+        if not title:
+            continue
+        habit, created = Habit.objects.get_or_create(
+            user=request.user,
+            title=title,
+            defaults={
+                'description': item.get('description', ''),
+                'icon': item.get('icon', 'spa'),
+                'color': item.get('color', 'green'),
+                'target_type': item.get('target_type', 'check'),
+                'target_value': item.get('target_value', 1),
+                'target_unit': item.get('target_unit', 'times'),
+            },
+        )
+        if not created and not habit.is_active:
+            habit.is_active = True
+            habit.save(update_fields=['is_active', 'updated_at'])
+        HabitSchedule.objects.get_or_create(habit=habit)
+        tag_names = item.get('tags', [])
+        for tag_name in tag_names:
+            tag_name = tag_name.strip()
+            if not tag_name:
+                continue
+            tag, _ = Tag.objects.get_or_create(
+                name=tag_name,
+                defaults={'slug': _unique_tag_slug(tag_name)},
+            )
+            habit.tags.add(tag)
+        if created:
+            created_ids.append(habit.id)
+
+    return JsonResponse({
+        'created_count': len(created_ids),
+        'habit_ids': created_ids,
+    })
 
 
 @login_required
